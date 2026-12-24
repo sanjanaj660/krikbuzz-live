@@ -9,6 +9,9 @@ const app = express();
 const bcrypt = require('bcrypt');
 const User = require('./model/User');
 const { requireAuth, requireAdmin } = require('./middleware/auth'); 
+const matchRoutes = require('./routes/matches');
+const { startDemoSimulator } = require('./services/simulator');
+const bus = require('./services/bus');
 
 app.use(express.json());
 
@@ -26,7 +29,7 @@ async function seedAdmin() {
 }
 
 mongoose.connect(process.env.MONGO_URI)
-  .then(async () => { console.log('MongoDB connected'); await seedAdmin(); })
+  .then(async () => { console.log('MongoDB connected'); await seedAdmin(); startDemoSimulator();})
   .catch((err) => console.error('MongoDB error:', err));
 
 app.get('/api/health', (req, res) => {
@@ -34,6 +37,12 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
-app.get('/api/me', requireAuth, (req, res) => res.json(req.user));
-app.get('/api/admin-test', requireAuth, requireAdmin, (req, res) => res.json({ ok: true }));
+app.use('/api/matches', matchRoutes);
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'server error' });
+});
+bus.on('ball', (b) => console.log('ball', b.seq, 'runs', b.runs, b.wicket ? 'WICKET' : ''));
+
+
 app.listen(process.env.PORT || 5000, () => console.log('Server running'));
