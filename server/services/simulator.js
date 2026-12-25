@@ -65,11 +65,13 @@ const updated = await Match.findOneAndUpdate(
   return ball;
 }
 
-async function startDemoSimulator(intervalMs = 2500) {
+async function startDemoSimulator(intervalMs = 2000) {
   await ensureDemoMatch();
   const tick = async () => {
+    const started = Date.now();
     try { await nextBall('demo'); } catch (e) { console.error('simulator error:', e.message); }
-    setTimeout(tick, intervalMs);
+    const wait = Math.max(0, intervalMs - (Date.now() - started));
+    setTimeout(tick, wait);
   };
   tick();
 }

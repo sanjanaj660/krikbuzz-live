@@ -44,6 +44,7 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+app.get('/', (req, res) => res.json({ name: 'Krikbuzz Live API', health: '/api/health', demoBalls: '/api/matches/demo/balls?since=0' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/matches', matchRoutes);
 app.use((err, req, res, next) => {
