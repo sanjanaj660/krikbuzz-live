@@ -46,8 +46,11 @@ async function nextBall(matchId) {
     sb = computeScoreboard([], match.currentInnings);
   }
 
-  const updated = await Match.findOneAndUpdate({ _id: matchId }, { $inc: { lastSeq: 1 } }, { new: true });
-  const d = randomDelivery();
+const updated = await Match.findOneAndUpdate(
+  { _id: matchId },
+  { $inc: { lastSeq: 1 } },
+  { returnDocument: 'after' }
+);  const d = randomDelivery();
   const ball = await Ball.create({
     matchId,
     seq: updated.lastSeq,
@@ -62,7 +65,7 @@ async function nextBall(matchId) {
   return ball;
 }
 
-async function startDemoSimulator(intervalMs = 3000) {
+async function startDemoSimulator(intervalMs = 2500) {
   await ensureDemoMatch();
   const tick = async () => {
     try { await nextBall('demo'); } catch (e) { console.error('simulator error:', e.message); }

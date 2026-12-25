@@ -2,7 +2,10 @@ const dns = require('dns');
 dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 require('dotenv').config();
+
 const express = require('express');
+const http = require('http');
+const { attachHub } = require('./ws/hub'); // or './WS/hub' if your folder is uppercase
 const mongoose = require('mongoose');
 const authRoutes = require('./routes/auth');
 const app = express();
@@ -12,6 +15,11 @@ const { requireAuth, requireAdmin } = require('./middleware/auth');
 const matchRoutes = require('./routes/matches');
 const { startDemoSimulator } = require('./services/simulator');
 const bus = require('./services/bus');
+const server = http.createServer(app);
+attachHub(server);
+
+
+server.listen(process.env.PORT || 5000, () => console.log('Server running'));
 
 app.use(express.json());
 
@@ -42,7 +50,6 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'server error' });
 });
-bus.on('ball', (b) => console.log('ball', b.seq, 'runs', b.runs, b.wicket ? 'WICKET' : ''));
+// bus.on('ball', (b) => console.log('ball', b.seq, 'runs', b.runs, b.wicket ? 'WICKET' : ''));
 
 
-app.listen(process.env.PORT || 5000, () => console.log('Server running'));
