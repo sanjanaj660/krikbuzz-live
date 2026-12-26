@@ -37,7 +37,7 @@ async function seedAdmin() {
 }
 
 mongoose.connect(process.env.MONGO_URI)
-  .then(async () => { console.log('MongoDB connected'); await seedAdmin(); startDemoSimulator();})
+  .then(async () => { console.log('MongoDB connected'); const { startScoring } = require('./services/predictions'); await seedAdmin(); startScoring(); startDemoSimulator();})
   .catch((err) => console.error('MongoDB error:', err));
 
 app.get('/api/health', (req, res) => {

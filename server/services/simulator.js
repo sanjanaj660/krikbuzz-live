@@ -39,6 +39,8 @@ async function nextBall(matchId) {
       await Ball.deleteMany({ matchId });
       match.currentInnings = 1;
       match.lastSeq = 0;
+      
+      match.cycle = (match.cycle || 0) + 1;
       bus.emit('reset', { matchId });
     }
     await match.save();

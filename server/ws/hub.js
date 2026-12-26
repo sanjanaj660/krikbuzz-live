@@ -74,6 +74,7 @@ function attachHub(server) {
   bus.on('ball', (b) => broadcast(b.matchId, { type: 'ball', ...b }));
   bus.on('reset', ({ matchId }) => broadcast(matchId, { type: 'reset', matchId }));
   bus.on('innings_end', (e) => broadcast(e.matchId, { type: 'innings_end', ...e }));
+  bus.on('leaderboard', ({ matchId }) => broadcast(matchId, { type: 'leaderboard', matchId }));
 }
 
 module.exports = { attachHub };
