@@ -14,6 +14,7 @@ const ballSchema = new mongoose.Schema({
   wicket: { type: Boolean, default: false },
   isLegal: { type: Boolean, default: true },
   commentary: { type: String, default: null },
+  commentarySource: { type: String, enum: ['ai', 'template'], default: null },
 }, { timestamps: true });
 
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });

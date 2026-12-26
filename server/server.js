@@ -17,6 +17,7 @@ const { startDemoSimulator } = require('./services/simulator');
 const bus = require('./services/bus');
 const server = http.createServer(app);
 attachHub(server);
+const { startCommentary } = require('./services/commentary');
 
 
 server.listen(process.env.PORT || 5000, () => console.log('Server running'));
@@ -37,7 +38,7 @@ async function seedAdmin() {
 }
 
 mongoose.connect(process.env.MONGO_URI)
-  .then(async () => { console.log('MongoDB connected'); const { startScoring } = require('./services/predictions'); await seedAdmin(); startScoring(); startDemoSimulator();})
+  .then(async () => { console.log('MongoDB connected'); const { startScoring } = require('./services/predictions'); await seedAdmin(); startScoring(); startCommentary(); startDemoSimulator();})
   .catch((err) => console.error('MongoDB error:', err));
 
 app.get('/api/health', (req, res) => {

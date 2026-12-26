@@ -2,7 +2,7 @@ const { WebSocketServer } = require('ws');
 const Ball = require('../model/Ball');
 const Match = require('../model/Match');
 const bus = require('../services/bus');
-
+const interest = require('../services/interest');
 const rooms = new Map();
 
 function send(ws, obj) {
@@ -43,8 +43,8 @@ function attachHub(server) {
     ws.lastSent = 0;
     if (!rooms.has(matchId)) rooms.set(matchId, new Set());
     rooms.get(matchId).add(ws);
-    ws.on('close', () => rooms.get(matchId)?.delete(ws));
-
+    interest.connect(matchId);
+    ws.on('close', () => { rooms.get(matchId)?.delete(ws); interest.disconnect(matchId); });
     if (since > match.lastSeq) {
       send(ws, { type: 'reset', matchId });
       since = 0;
@@ -75,6 +75,8 @@ function attachHub(server) {
   bus.on('reset', ({ matchId }) => broadcast(matchId, { type: 'reset', matchId }));
   bus.on('innings_end', (e) => broadcast(e.matchId, { type: 'innings_end', ...e }));
   bus.on('leaderboard', ({ matchId }) => broadcast(matchId, { type: 'leaderboard', matchId }));
+    bus.on('chat', (m) => broadcast(m.matchId, { type: 'chat', ...m }));
+  bus.on('commentary', (c) => broadcast(c.matchId, { type: 'commentary', ...c }));
 }
 
 module.exports = { attachHub };
