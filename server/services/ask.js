@@ -70,6 +70,28 @@ function fallbackAnswer(stats, question) {
   if (/score|runs/.test(q)) return `Innings ${inn.innings}: ${inn.score} after ${inn.overs} overs.`;
   return REFUSAL;
 }
+function cleanAnswer(raw) {
+  let t = String(raw || '').trim();
+  t = t.replace(/<\/?data>/gi, '').trim();
+  if (t.startsWith('{')) {
+    try {
+      const o = JSON.parse(t);
+      t = String(o.response || o.answer || o.text || Object.values(o)[0] || '');
+    } catch {}
+  }
+  return t.replace(/\s+/g, ' ').trim();
+}
+function cleanAnswer(raw) {
+  let t = String(raw || '').trim();
+  t = t.replace(/<\/?data>/gi, '').trim();
+  if (t.startsWith('{')) {
+    try {
+      const o = JSON.parse(t);
+      t = String(o.response || o.answer || o.text || Object.values(o)[0] || '');
+    } catch {}
+  }
+  return t.replace(/\s+/g, ' ').trim();
+}
 
 async function askMatch(match, question) {
   const balls = await Ball.find({ matchId: match._id }).sort({ seq: 1 }).lean();
@@ -78,15 +100,14 @@ async function askMatch(match, question) {
   try {
     const raw = await generate({
       system: SYSTEM,
-      prompt: `<data>${JSON.stringify(stats)}</data>\n<question>${question}</question>`,
+      prompt: `<data>${JSON.stringify(stats)}</data>\n<question>${question}</question>\nReply with one plain sentence only: no JSON, no tags.`,
       maxTokens: 200, timeoutMs: 12000, temperature: 0,
     });
-    const answer = raw.replace(/\s+/g, ' ').trim();
-return numbersGrounded(answer, stats) ? answer : REFUSAL;  }
- catch (e) {
+    const answer = cleanAnswer(raw);
+    return answer && numbersGrounded(answer, stats) ? answer : REFUSAL;
+  } catch (e) {
     console.warn('ask LLM failed, using fallback:', e.message);
     return fallbackAnswer(stats, question);
   }
 }
-
 module.exports = { askMatch, buildStats, numbersGrounded, REFUSAL };
