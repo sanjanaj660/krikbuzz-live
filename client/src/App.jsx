@@ -11,6 +11,11 @@ const tok = {
   set: (t) => { try { t ? localStorage.setItem('token', t) : localStorage.removeItem('token') } catch {} },
 }
 
+const userStore = {
+  get: () => { try { return JSON.parse(localStorage.getItem('user') || 'null') } catch { return null } },
+  set: (u) => { try { u ? localStorage.setItem('user', JSON.stringify(u)) : localStorage.removeItem('user') } catch {} },
+}
+
 async function api(path, method = 'GET', body) {
   const res = await fetch(`/api/matches/${MATCH}${path}`, {
     method,
@@ -84,7 +89,9 @@ const chipOf = (b) => (b.wicket ? ['W', 'w'] : b.extra === 'wide' ? ['Wd', ''] :
 
 function Live({ m }) {
   const s = score(m.balls)
-  const recent = [...m.balls].slice(-12)
+  const lastB = s.cur[s.cur.length - 1]
+  // only the deliveries of the current over (wides / no-balls included, so it can exceed 6)
+  const recent = lastB ? s.cur.filter((b) => b.over === lastB.over) : []
   const feed = [...m.balls].slice(-15).reverse()
   return (
     <>
@@ -92,6 +99,7 @@ function Live({ m }) {
         <div className="muted">Innings {s.inn} · {m.status}{m.note && ` · ${m.note}`}</div>
         <div className="score">{s.runs}/{s.wk}</div>
         <div className="muted">{s.overs} overs{s.legal > 0 && ` · RR ${(s.runs / (s.legal / 6)).toFixed(2)}`}</div>
+        {lastB && <div className="muted" style={{ marginTop: 8 }}>This over: {lastB.over + 1}</div>}
         <div className="chips">
           {recent.map((b) => { const [t, c] = chipOf(b); return <span key={b.seq} className={`chip ${c}`}>{t}</span> })}
         </div>
@@ -209,6 +217,8 @@ function Account({ user, setUser }) {
   const [mode, setMode] = useState('login')
   const [f, setF] = useState({ name: '', email: '', password: '' })
   const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
+
   const go = async () => {
     const r = await fetch(`/api/auth/${mode}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f),
@@ -216,10 +226,22 @@ function Account({ user, setUser }) {
     const d = await r.json().catch(() => ({}))
     if (r.ok) { tok.set(d.token); setUser(d.user); setErr('') } else setErr(d.error || `Error ${r.status}`)
   }
+
+  const simulate = async () => {
+    const r = await api('/simulate', 'POST', {})
+    setInfo(r.ok ? 'Simulated' : r.data.error || `Error ${r.status}`)
+  }
+
   if (user) return (
     <div className="card">
       <b>{user.name}</b> <span className="muted">({user.role})</span>
-      <button className="btn" onClick={() => { tok.set(''); setUser(null) }}>Log out</button>
+      <button className="btn" onClick={() => { tok.set(''); setUser(null); setInfo('') }}>Log out</button>
+      {user.role === 'admin' && (
+        <>
+          <button className="btn" style={{ background: '#2563eb' }} onClick={simulate}>Admin: simulate next ball</button>
+          {info && <div className="muted" style={{ marginTop: 6 }}>{info}</div>}
+        </>
+      )}
     </div>
   )
   return (
@@ -240,7 +262,8 @@ function Account({ user, setUser }) {
 export default function App() {
   const m = useMatch()
   const [tab, setTab] = useState('Live')
-  const [user, setUser] = useState(null)
+  const [user, setUserState] = useState(userStore.get())
+  const setUser = (u) => { userStore.set(u); setUserState(u) }
   const tabs = ['Live', 'Predict', 'Chat', 'Ask', 'Account']
   return (
     <>
