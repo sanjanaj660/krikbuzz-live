@@ -18,8 +18,8 @@ A live cricket match centre: ball-by-ball scores pushed over WebSocket, over-by-
 | M4 Predictions | Done | buckets `0-5`, `6-10`, `11+`; locked when the over starts; one per fan per over; 10 / 3 points; live leaderboard |
 | M5 Fan chat | Done | 5 messages per 10 s (429); moderation blocks abuse (422) |
 | M6a AI commentary | Partly | AI lines for wickets, boundaries and no-balls when someone is watching; labelled template lines for the other balls (free quota is about 100 requests/day) |
-| M6b Ask the match | Done | numbers come from stored data; invented numbers are rejected; off-topic questions are refused |
-| M7 Product quality | Mostly | mobile-first UI, loading, empty and error states, keyboard-usable controls; mobile-first UI, loading, empty and error states|
+| M6b Ask the match | Done | numbers come from stored data; invented numbers are rejected; off-topic questions are refused; if the AI is down, simple questions are answered by code from the stored data |
+| M7 Product quality | Done | mobile-first UI, loading, empty and error states, labelled inputs, keyboard focus, screen-reader live regions, polite login hints |
 | G1 Redis, 2 instances | Not done | described in ARCHITECTURE.md |
 | G2 AI innings summary | Not done | future work |
 | Bonus: voice "Ask the match" | Done | uses the browser speech API (Chrome and Edge) |
@@ -74,7 +74,7 @@ Production: `npm --prefix client run build` creates `client/dist`, which the Exp
 **AI inside the product (all guarded)**
 - **Commentary:** generated after the ball is broadcast, from that ball's data only; falls back to a labelled template if the AI is slow, out of quota or down.
 - **Moderation:** blocklist first, then an LLM check; if the LLM is down, the blocklist alone decides.
-- **Ask the match:** statistics are computed in code; the model only phrases them; answers with numbers not in the stats are rejected; off-topic or personal questions are refused.
+- **Ask the match:** statistics are computed in code; the model only phrases them; answers with numbers not in the stats are rejected; off-topic or personal questions are refused; if the AI is down, code answers simple questions from the same stored data.
 
 ## Honest notes and limits
 - The match is a **simulated demo** that loops forever (innings 1, innings 2, reset), with a ball about every 2.5 s.
