@@ -1,4 +1,4 @@
-﻿const counts = new Map();
+const counts = new Map();
 const touched = new Map();
 
 module.exports = {
