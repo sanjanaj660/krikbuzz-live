@@ -60,7 +60,7 @@ Production: `npm --prefix client run build` creates `client/dist`, which the Exp
 
 ## AI usage log
 **AI tools I used while building**
-- **Claude (Anthropic):** my coding mentor. It explained the real-time design (sequence numbers, replay, buffering), drafted code that I typed in, ran, tested and changed, and helped me debug.
+- **Claude (Anthropic):** my main coding assistant. In our chat it explained the real-time design (sequence numbers, replay, buffering) and wrote most of the code. I typed or pasted it in, ran it, tested it, debugged the errors, deployed it, and made the decisions about scope, hosting and what to cut.
 - **Gemini (Google AI Studio):** a second opinion on architecture and a contract checklist. Its blueprint (rewrite to Postgres, Redis, Next.js, Fastify) was too large for the time, so I rejected it and kept my stack.
 
 **Where I checked or overrode AI**
