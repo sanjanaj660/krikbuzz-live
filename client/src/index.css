@@ -6,8 +6,7 @@ h1 { font-size: 18px; margin: 4px 0 10px; }
 .score { font-size: 32px; font-weight: 700; }
 .muted { color: #8b98a5; font-size: 13px; }
 .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #151b22; border-top: 1px solid #2a3440; }
-.tabs button { flex: 1; padding: 14px 4px; background: none; border: 0; color: #8b98a5; font-size: 14px; }
-.tabs button.on { color: #4ade80; font-weight: 700; }
+.tabs button { flex: 1; padding: 14px 2px; background: none; border: 0; color: #8b98a5; font-size: 13px; }.tabs button.on { color: #4ade80; font-weight: 700; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .chip { width: 28px; height: 28px; border-radius: 50%; background: #2a3440; display: grid; place-items: center; font-size: 12px; }
 .chip.w { background: #ef4444; } .chip.f { background: #3b82f6; } .chip.s { background: #a855f7; }

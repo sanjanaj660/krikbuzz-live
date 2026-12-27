@@ -17,8 +17,56 @@ function outcomeText(b) {
   return `${b.runs} run(s)`;
 }
 
-const facts = (b) => `Delivery ${b.over}.${b.ballInOver}. Bowler: ${b.bowler}. Batter: ${b.batter}. Outcome: ${outcomeText(b)}.`;
-const templateLine = (b) => `${b.over}.${b.ballInOver} ${b.bowler} to ${b.batter}: ${outcomeText(b)}.`;
+const facts = (b) => `Over ${b.over}.${b.ballInOver}. Bowler: ${b.bowler}. Batter: ${b.batter}. Outcome: ${outcomeText(b)}.`;
+
+// Varied template lines (chosen by ball number, so a given ball always gets the same line).
+const pick = (arr, n) => arr[Math.abs(n) % arr.length];
+const plural = (n) => (n === 1 ? '' : 's');
+
+function templateLine(b) {
+  const s = b.seq || 0;
+  if (b.wicket) {
+    return pick([
+      `WICKET! ${b.bowler} strikes and ${b.batter} has to go.`,
+      `OUT! ${b.batter} falls to ${b.bowler}.`,
+      `Gone! ${b.bowler} removes ${b.batter}.`,
+    ], s);
+  }
+  if (b.extra === 'wide') {
+    return pick([
+      `Wide! ${b.bowler} strays and gives away ${b.runs} extra.`,
+      `Too wide from ${b.bowler}, ${b.runs} extra for the batting side.`,
+    ], s);
+  }
+  if (b.extra === 'noball') {
+    return pick([
+      `No-ball! ${b.bowler} oversteps, ${b.runs} run${plural(b.runs)} in all.`,
+      `That's a no-ball from ${b.bowler}, ${b.runs} run${plural(b.runs)} added.`,
+    ], s);
+  }
+  if (b.runs === 6) {
+    return pick([
+      `SIX! ${b.batter} launches ${b.bowler} into the stands!`,
+      `Huge hit! ${b.batter} sends ${b.bowler} out of the park for six.`,
+    ], s);
+  }
+  if (b.runs === 4) {
+    return pick([
+      `FOUR! ${b.batter} finds the rope off ${b.bowler}.`,
+      `Cracking shot from ${b.batter}, four runs off ${b.bowler}.`,
+    ], s);
+  }
+  if (b.runs === 0) {
+    return pick([
+      `Dot ball. ${b.bowler} keeps ${b.batter} quiet.`,
+      `No run. ${b.batter} defends against ${b.bowler}.`,
+    ], s);
+  }
+  if (b.runs === 1) return pick([`${b.batter} nudges ${b.bowler} for a single.`, `Quick single for ${b.batter}.`], s);
+  if (b.runs === 2) return pick([`${b.batter} pushes it into the gap for two.`, `Two runs for ${b.batter} off ${b.bowler}.`], s);
+  if (b.runs === 3) return `${b.batter} runs hard for three off ${b.bowler}.`;
+  return `${b.runs} runs for ${b.batter} off ${b.bowler}.`;
+}
 
 // Only exciting balls get AI commentary (free-tier LLM quota is small).
 const notable = (b) => b.wicket || b.runs >= 4 || b.extra === 'noball';

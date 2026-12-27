@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 // ===== CONFIG: compare with scripts/wsclient.js; fix only if your URL differs =====
 const MATCH = 'demo'
+const MAX_OVERS = 20
 const wsUrl = (since) =>
   `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?matchId=${MATCH}&since=${since}`
 // =================================================================================
@@ -93,12 +94,47 @@ function Live({ m }) {
   // only the deliveries of the current over (wides / no-balls included, so it can exceed 6)
   const recent = lastB ? s.cur.filter((b) => b.over === lastB.over) : []
   const feed = [...m.balls].slice(-15).reverse()
+
+  let batting = ''
+  let bowling = ''
+  if (lastB) {
+    const mine = s.cur.filter((b) => b.batter === lastB.batter)
+    const runsBat = mine.reduce((t, b) => t + (b.batterRuns || 0), 0)
+    const faced = mine.filter((b) => b.extra !== 'wide').length
+    batting = `${lastB.batter} ${runsBat} (${faced})`
+
+    const theirs = s.cur.filter((b) => b.bowler === lastB.bowler)
+    const wk = theirs.filter((b) => b.wicket).length
+    const conceded = theirs.reduce((t, b) => t + (b.runs || 0), 0)
+    const legalBalls = theirs.filter((b) => b.isLegal !== false && b.extra !== 'wide' && b.extra !== 'noball').length
+    bowling = `${lastB.bowler} ${wk}-${conceded} (${Math.floor(legalBalls / 6)}.${legalBalls % 6})`
+  }
+
+  let chase = ''
+  if (s.inn === 2) {
+    const first = m.balls.filter((b) => b.innings === 1).reduce((t, b) => t + (b.runs || 0), 0)
+    const need = first + 1 - s.runs
+    const left = MAX_OVERS * 6 - s.legal
+    chase = need <= 0 ? 'Target chased!' : left <= 0 ? 'Innings complete' : `Need ${need} run${need === 1 ? '' : 's'} from ${left} ball${left === 1 ? '' : 's'}`
+  }
+
   return (
     <>
       <div className="card">
+        {m.status !== 'live' && (
+          <div className="err" style={{ marginBottom: 8 }}>
+            {m.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting… the free server may be waking up, this can take up to a minute.'}
+          </div>
+        )}
         <div className="muted">Innings {s.inn} · {m.status}{m.note && ` · ${m.note}`}</div>
         <div className="score">{s.runs}/{s.wk}</div>
         <div className="muted">{s.overs} overs{s.legal > 0 && ` · RR ${(s.runs / (s.legal / 6)).toFixed(2)}`}</div>
+        {chase && <div style={{ marginTop: 6, color: '#4ade80', fontWeight: 600 }}>{chase}</div>}
+        {lastB && (
+          <div style={{ marginTop: 8, fontSize: 14 }}>
+            Batting: <b>{batting}</b> · Bowling: <b>{bowling}</b>
+          </div>
+        )}
         {lastB && <div className="muted" style={{ marginTop: 8 }}>This over: {lastB.over + 1}</div>}
         <div className="chips">
           {recent.map((b) => { const [t, c] = chipOf(b); return <span key={b.seq} className={`chip ${c}`}>{t}</span> })}
@@ -121,18 +157,75 @@ function Live({ m }) {
   )
 }
 
+function Chart({ m }) {
+  // cumulative runs at the end of each over, one line per innings
+  const series = [1, 2].map((inn) => {
+    const list = m.balls.filter((b) => b.innings === inn)
+    const byOver = {}
+    for (const b of list) byOver[b.over] = (byOver[b.over] || 0) + (b.runs || 0)
+    const maxOver = list.length ? Math.max(...list.map((b) => b.over)) : -1
+    let total = 0
+    const pts = [{ x: 0, y: 0 }]
+    for (let o = 0; o <= maxOver; o++) {
+      total += byOver[o] || 0
+      pts.push({ x: o + 1, y: total })
+    }
+    return pts
+  })
+
+  const maxY = Math.max(10, ...series.flat().map((p) => p.y))
+  const W = 320, H = 210, L = 36, R = 10, T = 10, B = 26
+  const sx = (x) => L + (x / MAX_OVERS) * (W - L - R)
+  const sy = (y) => H - B - (y / maxY) * (H - T - B)
+  const line = (pts) => pts.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')
+  const colors = ['#4ade80', '#60a5fa']
+
+  return (
+    <div className="card">
+      <b>Run progression</b>
+      <div className="muted">Cumulative runs by over. The current over is still in progress.</div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', marginTop: 8 }}>
+        {[0, 0.5, 1].map((f) => (
+          <g key={f}>
+            <line x1={L} x2={W - R} y1={sy(maxY * f)} y2={sy(maxY * f)} stroke="#2a3440" />
+            <text x={L - 4} y={sy(maxY * f) + 4} fontSize="10" fill="#8b98a5" textAnchor="end">{Math.round(maxY * f)}</text>
+          </g>
+        ))}
+        {[0, 5, 10, 15, 20].map((o) => (
+          <text key={o} x={sx(o)} y={H - 8} fontSize="10" fill="#8b98a5" textAnchor="middle">{o}</text>
+        ))}
+        <text x={(L + W - R) / 2} y={H} fontSize="9" fill="#8b98a5" textAnchor="middle">overs</text>
+        {series.map((pts, i) => pts.length > 1 && (
+          <polyline key={i} points={line(pts)} fill="none" stroke={colors[i]} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        ))}
+      </svg>
+      <div style={{ marginTop: 6 }}>
+        {series.map((pts, i) => pts.length > 1 && (
+          <span key={i} style={{ color: colors[i], marginRight: 16, fontSize: 14 }}>
+            ● Innings {i + 1}: {pts[pts.length - 1].y} runs
+          </span>
+        ))}
+        {series.every((pts) => pts.length <= 1) && <span className="muted">Waiting for balls…</span>}
+      </div>
+    </div>
+  )
+}
+
 function Predict({ m, loggedIn }) {
   const s = score(m.balls)
   const [overUi, setOverUi] = useState('')
   const [msg, setMsg] = useState(null)
   const [lb, setLb] = useState([])
-  const nextUi = Math.floor(s.legal / 6) + 2
+  const nextUi = Math.min(MAX_OVERS, Math.floor(s.legal / 6) + 2)
   useEffect(() => { api('/leaderboard').then((r) => r.ok && setLb(r.data.leaderboard || [])) }, [m.lbTick])
 
   const send = async (bucket) => {
     const ui = overUi === '' ? nextUi : Number(overUi)
-    const over = ui - 1
-    const r = await api('/predictions', 'POST', { innings: s.inn, over, bucket, predicted: bucket })
+    if (!Number.isInteger(ui) || ui < 1 || ui > MAX_OVERS) {
+      setMsg({ ok: false, text: `Enter an over number from 1 to ${MAX_OVERS}.` })
+      return
+    }
+    const r = await api('/predictions', 'POST', { innings: s.inn, over: ui - 1, bucket, predicted: bucket })
     setMsg({ ok: r.ok, text: r.ok ? `Saved: over ${ui} → ${bucket}` : r.data.error || `Error ${r.status}` })
   }
   return (
@@ -141,7 +234,7 @@ function Predict({ m, loggedIn }) {
         <b>Predict runs in an over</b>
         <div className="muted">Innings {s.inn}. Locked once the over starts.</div>
         {!loggedIn && <div className="err">Log in on the Account tab first.</div>}
-        <input type="number" min="1" placeholder={`Over number (default ${nextUi})`} value={overUi} onChange={(e) => setOverUi(e.target.value)} />
+        <input type="number" min="1" max={MAX_OVERS} placeholder={`Over number 1-${MAX_OVERS} (default ${nextUi})`} value={overUi} onChange={(e) => setOverUi(e.target.value)} />
         <div className="row" style={{ marginTop: 8 }}>
           {['0-5', '6-10', '11+'].map((b) => <button key={b} className="btn" onClick={() => send(b)}>{b}</button>)}
         </div>
@@ -150,7 +243,11 @@ function Predict({ m, loggedIn }) {
       <div className="card">
         <b>Leaderboard</b>
         {lb.length === 0 && <div className="muted">No scores yet.</div>}
-        {lb.map((r) => <div className="line" key={r.userId}>#{r.rank} {r.name} — {r.points} pts <span className="muted">({r.correct}/{r.predictions})</span></div>)}
+        {lb.map((r) => (
+          <div className="line" key={r.userId}>
+            #{r.rank} {r.name === 'unknown' ? 'Former fan' : r.name} — {r.points} pts <span className="muted">({r.correct}/{r.predictions})</span>
+          </div>
+        ))}
       </div>
     </>
   )
@@ -202,7 +299,7 @@ function Ask() {
   return (
     <div className="card">
       <b>Ask the match</b>
-      <div className="muted">Try: "Who is the top scorer?"</div>
+      <div className="muted">Try: "Who is the top scorer?" or "How is Kohli doing?"</div>
       <input value={q} placeholder="Ask about this match…" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} />
       <div className="row">
         <button className="btn" onClick={() => ask()} disabled={busy}>{busy ? 'Thinking…' : 'Ask'}</button>
@@ -263,12 +360,26 @@ export default function App() {
   const m = useMatch()
   const [tab, setTab] = useState('Live')
   const [user, setUserState] = useState(userStore.get())
+  const [title, setTitle] = useState('')
   const setUser = (u) => { userStore.set(u); setUserState(u) }
-  const tabs = ['Live', 'Predict', 'Chat', 'Ask', 'Account']
+  const tabs = ['Live', 'Chart', 'Predict', 'Chat', 'Ask', 'Account']
+
+  useEffect(() => {
+    fetch('/api/matches')
+      .then((r) => r.json())
+      .then((d) => {
+        const mm = (d.matches || []).find((x) => x._id === MATCH)
+        if (mm) setTitle(`${mm.teamA} vs ${mm.teamB}`)
+      })
+      .catch(() => {})
+  }, [])
+
   return (
     <>
       <h1>🏏 Krikbuzz Live</h1>
+      {title && <div className="muted" style={{ marginTop: -6, marginBottom: 10 }}>{title} · {MAX_OVERS}-over match</div>}
       {tab === 'Live' && <Live m={m} />}
+      {tab === 'Chart' && <Chart m={m} />}
       {tab === 'Predict' && <Predict m={m} loggedIn={!!tok.get()} />}
       {tab === 'Chat' && <Chat m={m} loggedIn={!!tok.get()} />}
       {tab === 'Ask' && <Ask />}
