@@ -9,7 +9,6 @@ const matchSchema = new mongoose.Schema({
   maxOvers: { type: Number, default: 20 },
   currentInnings: { type: Number, default: 1 },
   lastSeq: { type: Number, default: 0 },
-  cycle: { type: Number, default: 0 },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Match', matchSchema);
