@@ -5,6 +5,7 @@ require('dotenv').config();
 
 const express = require('express');
 const http = require('http');
+const path = require('path');
 const { attachHub } = require('./ws/hub'); // or './WS/hub' if your folder is uppercase
 const mongoose = require('mongoose');
 const authRoutes = require('./routes/auth');
@@ -23,6 +24,7 @@ const { startCommentary } = require('./services/commentary');
 server.listen(process.env.PORT || 5000, () => console.log('Server running'));
 
 app.use(express.json());
+app.use(express.static(path.join(__dirname, '..', 'client', 'dist')));
 
 async function seedAdmin() {
   const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
