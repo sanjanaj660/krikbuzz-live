@@ -3,6 +3,7 @@ const { computeScoreboard } = require('./scoreboard');
 const { generate } = require('./llm');
 
 const REFUSAL = "Sorry, I'm the commentator for this live cricket match, not a quiz master! Ask me about the runs, wickets or overs.";
+const DOWN_MSG = 'The AI helper is resting right now, so I can only answer simple questions about the score, wickets, top scorer, a player or the overs. Please try again in a few minutes.';
 
 const SYSTEM = `You are the lively commentator of ONE live cricket match, answering a fan's question. Use ONLY the JSON inside <data> for facts about the match and its players.
 1) Never use a number, name or fact that is not in the data. Copy names and numbers exactly as given.
@@ -82,14 +83,57 @@ function numbersGrounded(answer, stats) {
   return used.every((n) => allowed.has(n));
 }
 
-function fallbackAnswer(stats, question) {
+const pl = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Facts about a player named in the question (latest innings where he appears).
+function playerFacts(stats, q) {
+  for (let i = stats.innings.length - 1; i >= 0; i--) {
+    const inn = stats.innings[i];
+    const names = new Set([...Object.keys(inn.batterDetail || {}), ...Object.keys(inn.bowlerDetail || {})]);
+    const parts = [];
+    for (const name of names) {
+      if (!q.includes(name.toLowerCase())) continue;
+      const bt = inn.batterDetail[name];
+      const bw = inn.bowlerDetail[name];
+      if (bt) parts.push(`${name} has ${pl(bt.runs, 'run')} from ${pl(bt.ballsFaced, 'ball')}, with ${pl(bt.fours, 'four')} and ${pl(bt.sixes, 'six', 'sixes')}`);
+      if (bw) parts.push(`${name} has ${pl(bw.wickets, 'wicket')} for ${pl(bw.runsConceded, 'run')} in ${bw.overs} overs`);
+    }
+    if (parts.length) return `${parts.join('; ')} (innings ${inn.innings}).`;
+  }
+  return null;
+}
+
+// Answers computed only by our code from the stored balls. Used when the AI is down
+// or when its answer is rejected. Returns a sentence, REFUSAL, or null (no rule matched).
+function factsAnswer(stats, question) {
   const q = question.toLowerCase();
   const inn = stats.innings[stats.innings.length - 1];
-  if (!inn) return REFUSAL;
-  if (/top scor|most runs|highest scor/.test(q) && inn.topScorer) return `${inn.topScorer.name} is the top scorer in innings ${inn.innings} with ${inn.topScorer.runs} runs.`;
-  if (/wicket/.test(q)) return `${inn.wickets} wickets have fallen in innings ${inn.innings}.`;
-  if (/score|runs/.test(q)) return `Innings ${inn.innings}: ${inn.score} after ${inn.overs} overs.`;
-  return REFUSAL;
+  if (!inn) return null;
+
+  // private-life and prediction questions are never answered
+  if (/daughter|\bwife\b|family|married|\bborn\b|\bage\b|\bson\b|girlfriend|salary|net worth|biograph|real life|father|mother|brother|sister/.test(q)) return REFUSAL;
+  if (/will win|going to win|who wins|predict|chances?/.test(q)) return REFUSAL;
+
+  const player = playerFacts(stats, q);
+  if (player) return player;
+
+  if (/over/.test(q) && /(highest|best|most|biggest)/.test(q) && inn.highestScoringOver) {
+    return `Over ${inn.highestScoringOver.overNumber} was the highest-scoring over in innings ${inn.innings} with ${pl(inn.highestScoringOver.runs, 'run')}.`;
+  }
+  if (/top\s*sc|most runs|best bat|highest sc/.test(q)) {
+    return inn.topScorer ? `${inn.topScorer.name} is the top scorer in innings ${inn.innings} with ${pl(inn.topScorer.runs, 'run')}.` : null;
+  }
+  if (/best bowler|top bowler|most wickets|wicket.?taker|who took/.test(q)) {
+    return inn.topWicketTaker
+      ? `${inn.topWicketTaker.name} leads the bowlers in innings ${inn.innings} with ${pl(inn.topWicketTaker.wickets, 'wicket')}.`
+      : `No bowler has taken a wicket yet in innings ${inn.innings}.`;
+  }
+  if (/wicket|fallen/.test(q)) return `${pl(inn.wickets, 'wicket')} ${inn.wickets === 1 ? 'has' : 'have'} fallen in innings ${inn.innings}.`;
+  if (/run rate|\brr\b/.test(q)) return `The run rate in innings ${inn.innings} is ${inn.runRate}.`;
+  if (/four|six|boundar/.test(q)) return `Innings ${inn.innings} so far: ${pl(inn.fours, 'four')} and ${pl(inn.sixes, 'six', 'sixes')}.`;
+  if (/wide|no.?ball|extra/.test(q)) return `Innings ${inn.innings} so far: ${pl(inn.wides, 'wide')} and ${pl(inn.noBalls, 'no-ball')}.`;
+  if (/score|runs|overs?\b|status|update|summary|match|innings|target/.test(q)) return `Innings ${inn.innings}: ${inn.score} after ${inn.overs} overs.`;
+  return null;
 }
 
 // Models sometimes wrap the sentence in <data> tags or JSON; unwrap it to plain text.
@@ -119,10 +163,14 @@ async function askMatch(match, question) {
       maxTokens: 200, timeoutMs: 12000, temperature: 0.4,
     });
     const answer = cleanAnswer(raw);
-    return answer && numbersGrounded(answer, stats) ? answer : REFUSAL;
+    if (answer && numbersGrounded(answer, stats)) return answer;
+    // empty or invented numbers: never show it; use a code-computed answer instead
+    return factsAnswer(stats, question) || REFUSAL;
   } catch (e) {
     console.warn('ask LLM failed, using fallback:', e.message);
-    return fallbackAnswer(stats, question);
+    const f = factsAnswer(stats, question);
+    if (!f) return DOWN_MSG;
+    return f === REFUSAL ? f : `The AI helper is resting, so here are the plain facts: ${f}`;
   }
 }
 

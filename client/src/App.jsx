@@ -7,6 +7,9 @@ const wsUrl = (since) =>
   `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?matchId=${MATCH}&since=${since}`
 // =================================================================================
 
+const LOGIN_FIRST = 'Please log in from the Account tab first.'
+const LOGIN_AGAIN = 'Your login has expired. Please log in again from the Account tab.'
+
 const tok = {
   get: () => { try { return localStorage.getItem('token') || '' } catch { return '' } },
   set: (t) => { try { t ? localStorage.setItem('token', t) : localStorage.removeItem('token') } catch {} },
@@ -88,6 +91,9 @@ function score(balls) {
 
 const chipOf = (b) => (b.wicket ? ['W', 'w'] : b.extra === 'wide' ? ['Wd', ''] : b.extra === 'noball' ? ['Nb', ''] : b.runs === 6 ? ['6', 's'] : b.runs === 4 ? ['4', 'f'] : [String(b.runs), ''])
 
+// words for screen readers (the chip text itself is short, like "Wd")
+const chipLabel = (b) => (b.wicket ? 'Wicket' : b.extra === 'wide' ? 'Wide' : b.extra === 'noball' ? 'No ball' : `${b.runs} run${b.runs === 1 ? '' : 's'}`)
+
 function Live({ m }) {
   const s = score(m.balls)
   const lastB = s.cur[s.cur.length - 1]
@@ -121,13 +127,15 @@ function Live({ m }) {
   return (
     <>
       <div className="card">
-        {m.status !== 'live' && (
-          <div className="err" style={{ marginBottom: 8 }}>
-            {m.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting… the free server may be waking up, this can take up to a minute.'}
-          </div>
-        )}
+        <div aria-live="polite">
+          {m.status !== 'live' && (
+            <div className="err" role="status" style={{ marginBottom: 8 }}>
+              {m.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting… the free server may be waking up, this can take up to a minute.'}
+            </div>
+          )}
+        </div>
         <div className="muted">Innings {s.inn} · {m.status}{m.note && ` · ${m.note}`}</div>
-        <div className="score">{s.runs}/{s.wk}</div>
+        <div className="score" aria-label={`Score ${s.runs} for ${s.wk}`}>{s.runs}/{s.wk}</div>
         <div className="muted">{s.overs} overs{s.legal > 0 && ` · RR ${(s.runs / (s.legal / 6)).toFixed(2)}`}</div>
         {chase && <div style={{ marginTop: 6, color: '#4ade80', fontWeight: 600 }}>{chase}</div>}
         {lastB && (
@@ -136,11 +144,14 @@ function Live({ m }) {
           </div>
         )}
         {lastB && <div className="muted" style={{ marginTop: 8 }}>This over: {lastB.over + 1}</div>}
-        <div className="chips">
-          {recent.map((b) => { const [t, c] = chipOf(b); return <span key={b.seq} className={`chip ${c}`}>{t}</span> })}
+        <div className="chips" role="group" aria-label="Balls in this over">
+          {recent.map((b) => {
+            const [t, c] = chipOf(b)
+            return <span key={b.seq} className={`chip ${c}`} role="img" aria-label={chipLabel(b)} title={chipLabel(b)}>{t}</span>
+          })}
         </div>
       </div>
-      <div className="card">
+      <div className="card" role="log" aria-live="polite" aria-label="Ball by ball commentary">
         <b>Commentary</b>
         {feed.length === 0 && <div className="muted">Waiting for balls…</div>}
         {feed.map((b) => {
@@ -184,7 +195,7 @@ function Chart({ m }) {
     <div className="card">
       <b>Run progression</b>
       <div className="muted">Cumulative runs by over. The current over is still in progress.</div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', marginTop: 8 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', marginTop: 8 }} role="img" aria-label="Line chart of cumulative runs by over for each innings. The totals are written below the chart.">
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
             <line x1={L} x2={W - R} y1={sy(maxY * f)} y2={sy(maxY * f)} stroke="#2a3440" />
@@ -220,25 +231,26 @@ function Predict({ m, loggedIn }) {
   useEffect(() => { api('/leaderboard').then((r) => r.ok && setLb(r.data.leaderboard || [])) }, [m.lbTick])
 
   const send = async (bucket) => {
+    if (!loggedIn) { setMsg({ ok: false, text: LOGIN_FIRST }); return }
     const ui = overUi === '' ? nextUi : Number(overUi)
     if (!Number.isInteger(ui) || ui < 1 || ui > MAX_OVERS) {
       setMsg({ ok: false, text: `Enter an over number from 1 to ${MAX_OVERS}.` })
       return
     }
     const r = await api('/predictions', 'POST', { innings: s.inn, over: ui - 1, bucket, predicted: bucket })
-    setMsg({ ok: r.ok, text: r.ok ? `Saved: over ${ui} → ${bucket}` : r.data.error || `Error ${r.status}` })
+    setMsg({ ok: r.ok, text: r.ok ? `Saved: over ${ui} → ${bucket}` : r.status === 401 ? LOGIN_AGAIN : r.data.error || `Error ${r.status}` })
   }
   return (
     <>
       <div className="card">
         <b>Predict runs in an over</b>
         <div className="muted">Innings {s.inn}. Locked once the over starts.</div>
-        {!loggedIn && <div className="err">Log in on the Account tab first.</div>}
-        <input type="number" min="1" max={MAX_OVERS} placeholder={`Over number 1-${MAX_OVERS} (default ${nextUi})`} value={overUi} onChange={(e) => setOverUi(e.target.value)} />
+        {!loggedIn && <div className="err">{LOGIN_FIRST}</div>}
+        <input type="number" min="1" max={MAX_OVERS} aria-label={`Over number from 1 to ${MAX_OVERS}`} placeholder={`Over number 1-${MAX_OVERS} (default ${nextUi})`} value={overUi} onChange={(e) => setOverUi(e.target.value)} />
         <div className="row" style={{ marginTop: 8 }}>
-          {['0-5', '6-10', '11+'].map((b) => <button key={b} className="btn" onClick={() => send(b)}>{b}</button>)}
+          {['0-5', '6-10', '11+'].map((b) => <button key={b} type="button" className="btn" aria-label={`Predict ${b} runs`} onClick={() => send(b)}>{b}</button>)}
         </div>
-        {msg && <div className={msg.ok ? 'ok' : 'err'}>{msg.text}</div>}
+        <div aria-live="polite">{msg && <div className={msg.ok ? 'ok' : 'err'}>{msg.text}</div>}</div>
       </div>
       <div className="card">
         <b>Leaderboard</b>
@@ -261,23 +273,26 @@ function Chat({ m, loggedIn }) {
   }, [])
   const send = async () => {
     if (!text.trim()) return
+    if (!loggedIn) { setErr(LOGIN_FIRST); return }
     const r = await api('/chat', 'POST', { text, message: text })
     if (r.ok) { setText(''); setErr('') }
-    else setErr(r.status === 429 ? 'Slow down: max 5 messages per 10 seconds.' : r.data.error || `Error ${r.status}`)
+    else setErr(r.status === 429 ? 'Slow down: max 5 messages per 10 seconds.' : r.status === 401 ? LOGIN_AGAIN : r.data.error || `Error ${r.status}`)
   }
   return (
     <div className="card">
       <b>Live chat</b>
-      {m.chat.map((c, i) => <div className="line" key={c._id || i}><b>{c.name || c.userName || 'fan'}:</b> {c.text || c.message}</div>)}
-      {!loggedIn && <div className="err">Log in on the Account tab to chat.</div>}
-      <input maxLength={300} value={text} placeholder="Say something…" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
-      <button className="btn" onClick={send}>Send</button>
-      {err && <div className="err">{err}</div>}
+      <div role="log" aria-live="polite" aria-label="Chat messages">
+        {m.chat.map((c, i) => <div className="line" key={c._id || i}><b>{c.name || c.userName || 'fan'}:</b> {c.text || c.message}</div>)}
+      </div>
+      {!loggedIn && <div className="err">{LOGIN_FIRST}</div>}
+      <input maxLength={300} aria-label="Chat message" value={text} placeholder="Say something…" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
+      <button type="button" className="btn" onClick={send}>Send</button>
+      {err && <div className="err" role="alert">{err}</div>}
     </div>
   )
 }
 
-function Ask() {
+function Ask({ loggedIn }) {
   const [q, setQ] = useState('')
   const [a, setA] = useState('')
   const [busy, setBusy] = useState(false)
@@ -285,10 +300,16 @@ function Ask() {
 
   const ask = async (question = q) => {
     if (!question.trim()) return
+    if (!loggedIn) { setA('Please log in from the Account tab to ask questions about the match.'); return }
     setBusy(true); setA('')
     const r = await api('/ask', 'POST', { question, q: question })
     setBusy(false)
-    setA(r.ok ? r.data.answer || r.data.text || JSON.stringify(r.data) : r.status === 429 ? 'Too many questions, wait a minute.' : r.data.error || `Error ${r.status}`)
+    setA(
+      r.ok ? r.data.answer || r.data.text || JSON.stringify(r.data)
+        : r.status === 401 ? LOGIN_AGAIN
+        : r.status === 429 ? 'Too many questions, wait a minute.'
+        : r.data.error || `Error ${r.status}`
+    )
   }
   const listen = () => {
     const rec = new SR()
@@ -300,12 +321,13 @@ function Ask() {
     <div className="card">
       <b>Ask the match</b>
       <div className="muted">Try: "Who is the top scorer?" or "How is Kohli doing?"</div>
-      <input value={q} placeholder="Ask about this match…" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} />
+      {!loggedIn && <div className="err">Please log in from the Account tab to ask questions about the match.</div>}
+      <input aria-label="Your question about the match" value={q} placeholder="Ask about this match…" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask()} />
       <div className="row">
-        <button className="btn" onClick={() => ask()} disabled={busy}>{busy ? 'Thinking…' : 'Ask'}</button>
-        {SR && <button className="btn" onClick={listen}>🎤 Speak</button>}
+        <button type="button" className="btn" onClick={() => ask()} disabled={busy} aria-busy={busy}>{busy ? 'Thinking…' : 'Ask'}</button>
+        {SR && <button type="button" className="btn" onClick={listen} aria-label="Speak your question">🎤 Speak</button>}
       </div>
-      {a && <div className="line">{a}</div>}
+      <div aria-live="polite">{a && <div className="line">{a}</div>}</div>
     </div>
   )
 }
@@ -332,11 +354,11 @@ function Account({ user, setUser }) {
   if (user) return (
     <div className="card">
       <b>{user.name}</b> <span className="muted">({user.role})</span>
-      <button className="btn" onClick={() => { tok.set(''); setUser(null); setInfo('') }}>Log out</button>
+      <button type="button" className="btn" onClick={() => { tok.set(''); setUser(null); setInfo('') }}>Log out</button>
       {user.role === 'admin' && (
         <>
-          <button className="btn" style={{ background: '#2563eb' }} onClick={simulate}>Admin: simulate next ball</button>
-          {info && <div className="muted" style={{ marginTop: 6 }}>{info}</div>}
+          <button type="button" className="btn" style={{ background: '#2563eb' }} onClick={simulate}>Admin: simulate next ball</button>
+          <div aria-live="polite">{info && <div className="muted" style={{ marginTop: 6 }}>{info}</div>}</div>
         </>
       )}
     </div>
@@ -344,14 +366,14 @@ function Account({ user, setUser }) {
   return (
     <div className="card">
       <b>{mode === 'login' ? 'Log in' : 'Sign up'}</b>
-      {mode === 'signup' && <input placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}
-      <input placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      <input type="password" placeholder="Password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-      <button className="btn" onClick={go}>{mode === 'login' ? 'Log in' : 'Create account'}</button>
-      <button className="btn" style={{ background: '#2a3440' }} onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
+      {mode === 'signup' && <input aria-label="Name" autoComplete="name" placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}
+      <input type="email" aria-label="Email" autoComplete="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      <input type="password" aria-label="Password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="Password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && go()} />
+      <button type="button" className="btn" onClick={go}>{mode === 'login' ? 'Log in' : 'Create account'}</button>
+      <button type="button" className="btn" style={{ background: '#2a3440' }} onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>
         {mode === 'login' ? 'New here? Sign up' : 'Have an account? Log in'}
       </button>
-      {err && <div className="err">{err}</div>}
+      {err && <div className="err" role="alert">{err}</div>}
     </div>
   )
 }
@@ -376,17 +398,23 @@ export default function App() {
 
   return (
     <>
-      <h1>🏏 Krikbuzz Live</h1>
-      {title && <div className="muted" style={{ marginTop: -6, marginBottom: 10 }}>{title} · {MAX_OVERS}-over match</div>}
-      {tab === 'Live' && <Live m={m} />}
-      {tab === 'Chart' && <Chart m={m} />}
-      {tab === 'Predict' && <Predict m={m} loggedIn={!!tok.get()} />}
-      {tab === 'Chat' && <Chat m={m} loggedIn={!!tok.get()} />}
-      {tab === 'Ask' && <Ask />}
-      {tab === 'Account' && <Account user={user} setUser={setUser} />}
-      <div className="tabs">
-        {tabs.map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
-      </div>
+      <header>
+        <h1><span aria-hidden="true">🏏</span> Krikbuzz Live</h1>
+        {title && <div className="muted" style={{ marginTop: -6, marginBottom: 10 }}>{title} · {MAX_OVERS}-over match</div>}
+      </header>
+      <main>
+        {tab === 'Live' && <Live m={m} />}
+        {tab === 'Chart' && <Chart m={m} />}
+        {tab === 'Predict' && <Predict m={m} loggedIn={!!tok.get()} />}
+        {tab === 'Chat' && <Chat m={m} loggedIn={!!tok.get()} />}
+        {tab === 'Ask' && <Ask loggedIn={!!tok.get()} />}
+        {tab === 'Account' && <Account user={user} setUser={setUser} />}
+      </main>
+      <nav className="tabs" aria-label="Sections">
+        {tabs.map((t) => (
+          <button key={t} type="button" className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </nav>
     </>
   )
 }

@@ -18,3 +18,9 @@ button.btn { background: #16a34a; border: 0; font-weight: 700; }
 .row { display: flex; gap: 8px; }
 .row button { flex: 1; }
 .err { color: #f87171; font-size: 14px; margin-top: 6px; } .ok { color: #4ade80; font-size: 14px; margin-top: 6px; }
+/* keyboard focus */
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 2px;
+}
